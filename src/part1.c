@@ -118,65 +118,65 @@ int main(int argc, char *argv[]) {
 
     double start = 0, end = 0;
 
-    Matrix operandOne = matrix_init(m, k);
-    Matrix operandTwo = matrix_init(k, n);
-    Matrix control = matrix_init(m, n);
-    Matrix output = matrix_init(m, n);
+    Matrix A = matrix_init(m, k);
+    Matrix B = matrix_init(k, n);
+    Matrix C = matrix_init(m, n);
+    Matrix D = matrix_init(m, n);
 
     srand(time(NULL));
-    matrix_randomize(&operandOne);
-    matrix_randomize(&operandTwo);
+    matrix_randomize(&A);
+    matrix_randomize(&B);
 
     start = MPI_Wtime();
     for (int process = 1; process < nproc; process++)
-      MPI_Send(operandTwo.values, operandTwo.rows * operandTwo.columns, MPI_INT, process, 0, MPI_COMM_WORLD);
+      MPI_Send(B.values, B.rows * B.columns, MPI_INT, process, 0, MPI_COMM_WORLD);
 
     // process 0's work is done later after sending everything
     for (int process = 1; process < nproc; process++) {
-      int *matrix_block = malloc(proc_rows * operandOne.columns * sizeof(int));
+      int *matrix_block = malloc(proc_rows * A.columns * sizeof(int));
       for (size_t row = 0; row < proc_rows; row++)
-        for (size_t column = 0; column < operandOne.columns; column++)
+        for (size_t column = 0; column < A.columns; column++)
           // `process * partition_size` gives us the row offset for each block
-          matrix_block[row * operandOne.columns + column] =
-              operandOne.values[(process * proc_rows + row) * operandOne.columns + column];
+          matrix_block[row * A.columns + column] =
+              A.values[(process * proc_rows + row) * A.columns + column];
 
       MPI_Send(matrix_block, proc_elems, MPI_INT, process, 0, MPI_COMM_WORLD);
       free(matrix_block);
     }
 
-    Matrix a = matrix_init(proc_rows, operandOne.columns);
+    Matrix a = matrix_init(proc_rows, A.columns);
     for (size_t row = 0; row < proc_rows; row++)
-      for (size_t column = 0; column < operandOne.columns; column++)
-        a.values[row * operandOne.columns + column] = operandOne.values[row * operandOne.columns + column];
+      for (size_t column = 0; column < A.columns; column++)
+        a.values[row * A.columns + column] = A.values[row * A.columns + column];
 
-    Matrix c = matrix_init(proc_rows, operandTwo.columns);
-    gemm(&a, &operandTwo, &c);
+    Matrix c = matrix_init(proc_rows, B.columns);
+    gemm(&a, &B, &c);
 
     for (size_t row = 0; row < proc_rows; row++)
-      for (size_t column = 0; column < output.columns; column++)
-        output.values[row * output.columns + column] = c.values[row * c.columns + column];
+      for (size_t column = 0; column < C.columns; column++)
+        C.values[row * C.columns + column] = c.values[row * c.columns + column];
 
     for (int process = 1; process < nproc; process++)
-      MPI_Recv(output.values + ((process * proc_rows) * operandOne.columns), proc_elems, MPI_INT, process, 0,
+      MPI_Recv(C.values + ((process * proc_rows) * A.columns), proc_elems, MPI_INT, process, 0,
                MPI_COMM_WORLD, MPI_STATUS_IGNORE);
 
     end = MPI_Wtime();
 
-    gemm(&operandOne, &operandTwo, &control);
-    if (matrix_compare(&control, &output)) {
+    gemm(&A, &B, &D);
+    if (matrix_compare(&D, &C)) {
       printf("Done in %fs\n", end - start);
     } else {
       printf("Results were mismatched.\n");
       printf("\nOutput Matrix:\n");
-      matrix_print(&output);
+      matrix_print(&C);
       printf("\nControl Matrix:\n");
-      matrix_print(&control);
+      matrix_print(&D);
     }
 
-    matrix_free(&operandOne);
-    matrix_free(&operandTwo);
-    matrix_free(&control);
-    matrix_free(&output);
+    matrix_free(&A);
+    matrix_free(&B);
+    matrix_free(&D);
+    matrix_free(&C);
     matrix_free(&a);
     matrix_free(&c);
   } else {
