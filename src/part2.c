@@ -95,113 +95,84 @@ int main(int argc, char *argv[]) {
     exit(1);
   }
 
-  int processor_rank;
-  MPI_Comm_rank(MPI_COMM_WORLD, &processor_rank);
+  int rank;
+  MPI_Comm_rank(MPI_COMM_WORLD, &rank);
 
-  int processor_count;
-  MPI_Comm_size(MPI_COMM_WORLD, &processor_count);
+  int nproc;
+  MPI_Comm_size(MPI_COMM_WORLD, &nproc);
 
-  size_t partition_size = m / processor_count;
+  size_t proc_rows = m / nproc;
+  size_t proc_elems = proc_rows * k;
 
-  if (processor_rank == 0) {
+  if (rank == 0) {
     // NOTE: m is the number of rows in the first matrix or the columns in the second matrix
-    if ((size_t)processor_count > m) {
+    if ((size_t)nproc > m) {
       fprintf(stderr, "Error: Process number must be less than the number of rows in the first matrix (%zu)\n", m);
       exit(1);
     }
 
-    if (m % processor_count != 0) {
+    if (m % nproc != 0) {
       fprintf(stderr, "Error: Matrix rows isn't perfectly divisible by the number of processes\n");
       exit(1);
     }
 
     double start = 0, end = 0;
 
-    Matrix operandOne = matrix_init(m, k);
-    Matrix operandTwo = matrix_init(k, n);
-    Matrix control = matrix_init(m, n);
-    Matrix output = matrix_init(m, n);
+    Matrix A = matrix_init(m, k);
+    Matrix B = matrix_init(k, n);
+    Matrix C = matrix_init(m, n);
+    Matrix D = matrix_init(m, n);
 
     srand(time(NULL));
-    matrix_randomize(&operandOne);
-    matrix_randomize(&operandTwo);
+    matrix_randomize(&A);
+    matrix_randomize(&B);
 
     start = MPI_Wtime();
-    for (int process = 1; process < processor_count; process++) {
-      // printf("(%d) Send\n", processor_rank);
-      MPI_Send(operandTwo.values, operandTwo.rows * operandTwo.columns, MPI_INT, process, 0, MPI_COMM_WORLD);
-    }
+    MPI_Bcast(B.values, B.rows * B.columns, MPI_INT, 0, MPI_COMM_WORLD);
 
-    // process 0's work is done later after sending everything
-    for (int process = 1; process < processor_count; process++) {
-      int *matrix_block = malloc(partition_size * operandOne.columns * sizeof(int));
-      for (size_t row = 0; row < partition_size; row++)
-        for (size_t column = 0; column < operandOne.columns; column++)
-          // `process * partition_size` gives us the row offset for each block
-          matrix_block[row * operandOne.columns + column] =
-              operandOne.values[(process * partition_size + row) * operandOne.columns + column];
+    Matrix a = matrix_init(proc_rows, A.columns);
+    MPI_Scatter(A.values, proc_elems, MPI_INT, a.values, proc_elems, MPI_INT, 0, MPI_COMM_WORLD);
 
-      // printf("(%d) Send\n", processor_rank);
-      MPI_Send(matrix_block, partition_size * operandOne.columns, MPI_INT, process, 0, MPI_COMM_WORLD);
-      free(matrix_block);
-    }
+    Matrix c = matrix_init(proc_rows, B.columns);
+    gemm(&a, &B, &c);
 
-    Matrix a = matrix_init(partition_size, operandOne.columns);
-    for (size_t row = 0; row < partition_size; row++)
-      for (size_t column = 0; column < operandOne.columns; column++)
-        a.values[row * operandOne.columns + column] = operandOne.values[row * operandOne.columns + column];
+    MPI_Gather(c.values, proc_elems, MPI_INT, C.values, proc_elems, MPI_INT, 0, MPI_COMM_WORLD);
 
-    Matrix c = matrix_init(partition_size, operandTwo.columns);
-    gemm(&a, &operandTwo, &c);
-
-    for (size_t row = 0; row < partition_size; row++)
-      for (size_t column = 0; column < output.columns; column++)
-        output.values[row * output.columns + column] = c.values[row * c.columns + column];
-
-    for (int process = 1; process < processor_count; process++) {
-      // printf("(%d) Recv\n", processor_rank);
-      MPI_Recv(output.values + ((process * partition_size) * operandOne.columns), partition_size * output.columns,
-               MPI_INT, process, 0, MPI_COMM_WORLD, MPI_STATUS_IGNORE);
-    }
     end = MPI_Wtime();
 
-    gemm(&operandOne, &operandTwo, &control);
-    if (matrix_compare(&control, &output)) {
+    gemm(&A, &B, &D);
+    if (matrix_compare(&D, &C)) {
       printf("Done in %fs\n", end - start);
     } else {
       printf("Results were mismatched.\n");
       printf("\nOutput Matrix:\n");
-      matrix_print(&output);
+      matrix_print(&C);
       printf("\nControl Matrix:\n");
-      matrix_print(&control);
+      matrix_print(&D);
     }
 
-    matrix_free(&operandOne);
-    matrix_free(&operandTwo);
-    matrix_free(&control);
-    matrix_free(&output);
+    matrix_free(&A);
+    matrix_free(&B);
+    matrix_free(&D);
+    matrix_free(&C);
     matrix_free(&a);
     matrix_free(&c);
   } else {
-    // printf("(%d) Recv\n", processor_rank);
     Matrix b = matrix_init(k, n);
-    MPI_Recv(b.values, b.rows * b.columns, MPI_INT, 0, 0, MPI_COMM_WORLD, MPI_STATUS_IGNORE);
-    Matrix c = matrix_init(partition_size, b.columns);
+    MPI_Bcast(b.values, b.rows * b.columns, MPI_INT, 0, MPI_COMM_WORLD);
 
-    // printf("(%d) Recv\n", processor_rank);
-    Matrix a = matrix_init(partition_size, k);
-    MPI_Recv(a.values, partition_size * a.columns, MPI_INT, 0, 0, MPI_COMM_WORLD, MPI_STATUS_IGNORE);
+    Matrix a = matrix_init(proc_rows, k);
+    MPI_Scatter(NULL, proc_elems, MPI_INT, a.values, proc_elems, MPI_INT, 0, MPI_COMM_WORLD);
 
-    // printf("(%d) Send\n", processor_rank);
+    Matrix c = matrix_init(proc_rows, b.columns);
     gemm(&a, &b, &c);
-    MPI_Send(c.values, c.rows * c.columns, MPI_INT, 0, 0, MPI_COMM_WORLD);
+    MPI_Gather(c.values, proc_elems, MPI_INT, NULL, 0, NULL, 0, MPI_COMM_WORLD);
 
     matrix_free(&a);
     matrix_free(&b);
     matrix_free(&c);
   }
 
-  // printf("(%d) Done\n", processor_rank);
   MPI_Finalize();
   return 0;
 }
