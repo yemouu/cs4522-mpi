@@ -6,13 +6,15 @@ CFLAGS = -Wall -Wextra -Werror -pedantic -O3
 
 all: part1 part2 part3
 
-part1: src/part1.o
-	$(CC) $(CFLAGS) -o part1 src/part1.o
+part1: src/part1.o src/matrix-common.o
+	$(CC) $(CFLAGS) -o part1 src/part1.o src/matrix-common.o
 src/part1.o: src/part1.c
 
-part2: src/part2.o
-	$(CC) $(CFLAGS) -o part2 src/part2.o
+part2: src/part2.o src/matrix-common.o
+	$(CC) $(CFLAGS) -o part2 src/part2.o src/matrix-common.o
 src/part2.o: src/part2.c
+
+src/matrix-common.o: src/matrix-common.c
 
 part3: src/part3.o
 	$(CC) $(CFLAGS) -o part3 src/part3.o
