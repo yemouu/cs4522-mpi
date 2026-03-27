@@ -4,9 +4,19 @@ CFLAGS = -Wall -Wextra -Werror -pedantic -O3
 # Having `-fsanitize=address` enabled can cause issues with some mpi implementations
 # CFLAGS = -Wall -Wextra -Werror -pedantic -fsanitize=undefined -O -g
 
-part1: src/main.o
-	$(CC) $(CFLAGS) -o part1 src/main.o
-src/main.o: src/main.c
+all: part1 part2 part3
+
+part1: src/part1.o
+	$(CC) $(CFLAGS) -o part1 src/part1.o
+src/part1.o: src/part1.c
+
+part2: src/part2.o
+	$(CC) $(CFLAGS) -o part2 src/part2.o
+src/part2.o: src/part2.c
+
+part3: src/part3.o
+	$(CC) $(CFLAGS) -o part3 src/part3.o
+src/part3.o: src/part3.c
 
 clean:
-	rm -f part1 src/*.o
+	rm -f part1 part2 part3 src/*.o
