@@ -1,7 +1,6 @@
 .POSIX:
 CC = mpicc
 CFLAGS = -Wall -Wextra -Werror -pedantic -O3
-# Having `-fsanitize=address` enabled can cause issues with some mpi implementations
 # CFLAGS = -Wall -Wextra -Werror -pedantic -fsanitize=undefined -O -g
 
 all: part1 part2 part3
@@ -20,5 +19,9 @@ part3: src/part3.o
 	$(CC) $(CFLAGS) -o part3 src/part3.o
 src/part3.o: src/part3.c
 
+quicksort: src/quicksort-serial.o
+	$(CC) $(CFLAGS) -o quicksort src/quicksort-serial.o
+src/quicksort-serial.o: src/quicksort-serial.c
+
 clean:
-	rm -f part1 part2 part3 src/*.o
+	rm -f part1 part2 part3 quicksort src/*.o
