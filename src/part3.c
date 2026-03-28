@@ -66,11 +66,6 @@ int main(void) {
   int nproc;
   MPI_Comm_size(MPI_COMM_WORLD, &nproc);
 
-  // if (nproc < 2) {
-  //   fprintf(stderr, "Error: requires more than two processes\n");
-  //   exit(1);
-  // }
-
   if ((nproc & (nproc - 1)) != 0) {
     fprintf(stderr, "Error: number of processes must be a power of 2\n");
     exit(1);
